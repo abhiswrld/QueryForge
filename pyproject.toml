@@ -1,0 +1,55 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "queryforge"
+version = "0.1.0"
+description = "QLoRA fine-tuned Text-to-SQL engine with an automated read-only execution evaluation harness and benchmarking dashboard."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2.10,<3.0",
+    "pyyaml>=6.0.2,<7.0",
+]
+
+[project.optional-dependencies]
+eval = [
+    "datasets>=3.0,<4.0",
+    "httpx>=0.27,<1.0",
+    "openai>=1.50,<2.0",
+    "tqdm>=4.66,<5.0",
+]
+backend = [
+    "fastapi>=0.115,<1.0",
+    "uvicorn[standard]>=0.32,<1.0",
+]
+train = [
+    "accelerate>=1.0,<2.0",
+    "bitsandbytes>=0.44,<1.0",
+    "huggingface-hub>=0.26,<1.0",
+    "peft>=0.13,<1.0",
+    "torch>=2.4,<3.0",
+    "transformers>=4.46,<5.0",
+    "trl>=0.12,<1.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3,<9.0",
+    "ruff>=0.8,<1.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["data", "training", "eval", "backend"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

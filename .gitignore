@@ -1,0 +1,46 @@
+# Python & uv
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.Python
+.venv/
+venv/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Datasets, SQLite databases & split artifacts
+data/raw/
+data/splits/*.jsonl
+*.sqlite
+*.sqlite3
+*.db
+
+# Training checkpoints, weights & logs
+outputs/
+checkpoints/
+adapters/
+wandb/
+*.safetensors
+*.bin
+*.pt
+*.gguf
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# macOS / Editor
+.DS_Store
+.idea/
+.vscode/

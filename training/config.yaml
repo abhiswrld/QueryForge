@@ -1,0 +1,56 @@
+# QueryForge QLoRA Fine-Tuning Configuration (Colab T4 16GB VRAM)
+
+model:
+  base_model_id: "Qwen/Qwen2.5-Coder-3B-Instruct"
+  max_seq_length: 2048
+  attn_implementation: "sdpa"
+
+quantization:
+  load_in_4bit: true
+  bnb_4bit_quant_type: "nf4"
+  bnb_4bit_compute_dtype: "float16"
+  bnb_4bit_use_double_quant: true
+
+lora:
+  r: 16
+  lora_alpha: 32
+  lora_dropout: 0.05
+  bias: "none"
+  task_type: "CAUSAL_LM"
+  target_modules:
+    - "q_proj"
+    - "k_proj"
+    - "v_proj"
+    - "o_proj"
+    - "gate_proj"
+    - "up_proj"
+    - "down_proj"
+
+data:
+  train_file: "data/splits/train.jsonl"
+  val_file: "data/splits/val.jsonl"
+  test_file: "data/splits/test.jsonl"
+  seed: 42
+  max_train_samples: 3000
+  val_samples: 300
+  test_samples: 300
+
+training:
+  output_dir: "checkpoints/queryforge-qwen2.5-coder-3b-qlora"
+  num_train_epochs: 2
+  per_device_train_batch_size: 2
+  per_device_eval_batch_size: 2
+  gradient_accumulation_steps: 8
+  learning_rate: 2.0e-4
+  lr_scheduler_type: "cosine"
+  warmup_ratio: 0.05
+  weight_decay: 0.01
+  max_grad_norm: 0.3
+  logging_steps: 25
+  eval_steps: 100
+  save_steps: 100
+  gradient_checkpointing: true
+  optim: "paged_adamw_8bit"
+  fp16: true
+  bf16: false
+  assistant_only_loss: true
