@@ -45,6 +45,9 @@ DEFAULT_MODEL_PRICING_USD_PER_1M: dict[str, tuple[float, float]] = {
     "claude-sonnet-4-20250514": (3.00, 15.00),
     "gemini-2.5-flash": (0.15, 0.60),
     "gemini-2.5-pro": (1.25, 10.00),
+    "gemini-3.5-flash-lite": (0.30, 2.50),
+    "gemini-3.5-flash": (1.50, 9.00),
+    "gemini-3-flash-preview": (0.50, 3.00),
 }
 
 
@@ -140,6 +143,28 @@ class ModelRunner(Protocol):
     def generate(self, example: EvalExample) -> GenerationOutput:
         """Generate a SQL prediction given a ``EvalExample``."""
         ...
+
+
+def load_dotenv(dotenv_path: Path = Path(".env")) -> dict[str, str]:
+    """Load KEY=VALUE pairs from ``dotenv_path`` into ``os.environ`` if unset."""
+    if not dotenv_path.exists():
+        return {}
+    loaded: dict[str, str] = {}
+    for raw_line in dotenv_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        if line.startswith("export "):
+            line = line[len("export ") :].strip()
+        key, value = line.split("=", 1)
+        key = key.strip()
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in {"'", '"'}:
+            value = value[1:-1]
+        if key and key not in os.environ:
+            os.environ[key] = value
+            loaded[key] = value
+    return loaded
 
 
 def _prompt_messages(example: EvalExample) -> list[dict[str, str]]:
@@ -364,6 +389,38 @@ class OpenAICompatibleRunner:
             )
 
 
+def _post_json_with_retries(
+    client: Any,
+    url: str,
+    payload: dict[str, Any],
+    *,
+    params: dict[str, Any] | None = None,
+    max_retries: int = 4,
+) -> dict[str, Any]:
+    """POST JSON with bounded exponential backoff on 429/5xx rate-limit responses."""
+    import httpx
+
+    retryable_codes = {429, 502, 503, 504}
+    for attempt in range(max_retries + 1):
+        try:
+            resp = client.post(url, params=params, json=payload)
+            if resp.status_code in retryable_codes and attempt < max_retries:
+                retry_after = resp.headers.get("Retry-After")
+                try:
+                    wait_s = float(retry_after) if retry_after else min(30.0, 2.0**attempt)
+                except ValueError:
+                    wait_s = min(30.0, 2.0**attempt)
+                time.sleep(max(0.5, wait_s))
+                continue
+            resp.raise_for_status()
+            return dict(resp.json())
+        except (httpx.TimeoutException, httpx.TransportError):
+            if attempt >= max_retries:
+                raise
+            time.sleep(min(30.0, 2.0**attempt))
+    raise RuntimeError("Exhausted HTTP retries unexpectedly.")
+
+
 class AnthropicRunner:
     """Runner targeting Anthropic's Messages API over HTTPX."""
 
@@ -377,6 +434,7 @@ class AnthropicRunner:
         max_tokens: int = 512,
         temperature: float = 0.0,
         request_timeout_s: float = 60.0,
+        max_retries: int = 4,
     ) -> None:
         try:
             import httpx
@@ -399,6 +457,7 @@ class AnthropicRunner:
         self.model = model
         self.max_tokens = max_tokens
         self.temperature = temperature
+        self.max_retries = max_retries
 
     def generate(self, example: EvalExample) -> GenerationOutput:
         """Send a single Anthropic Messages request and parse text + usage."""
@@ -416,9 +475,12 @@ class AnthropicRunner:
 
         t0 = time.perf_counter()
         try:
-            resp = self._client.post(self.API_URL, json=payload)
-            resp.raise_for_status()
-            data = resp.json()
+            data = _post_json_with_retries(
+                self._client,
+                self.API_URL,
+                payload,
+                max_retries=self.max_retries,
+            )
             latency_ms = (time.perf_counter() - t0) * 1000.0
             blocks = data.get("content", [])
             text = "\n".join(b.get("text", "") for b in blocks if b.get("type") == "text")
@@ -447,9 +509,11 @@ class GeminiRunner:
         model: str,
         api_key: str | None = None,
         api_key_env: str = "GEMINI_API_KEY",
-        max_tokens: int = 512,
+        max_tokens: int = 1024,
         temperature: float = 0.0,
         request_timeout_s: float = 60.0,
+        max_retries: int = 4,
+        thinking_budget: int | None = None,
     ) -> None:
         try:
             import httpx
@@ -466,6 +530,8 @@ class GeminiRunner:
         self.model = model
         self.max_tokens = max_tokens
         self.temperature = temperature
+        self.max_retries = max_retries
+        self.thinking_budget = thinking_budget
 
     def generate(self, example: EvalExample) -> GenerationOutput:
         """Send a Gemini generateContent request and return SQL + token telemetry."""
@@ -479,12 +545,16 @@ class GeminiRunner:
             for m in prompt_msgs
             if m["role"] != "system"
         ]
+        gen_config: dict[str, Any] = {
+            "temperature": self.temperature,
+            "maxOutputTokens": self.max_tokens,
+        }
+        if self.thinking_budget is not None:
+            gen_config["thinkingConfig"] = {"thinkingBudget": self.thinking_budget}
+
         payload: dict[str, Any] = {
             "contents": contents,
-            "generationConfig": {
-                "temperature": self.temperature,
-                "maxOutputTokens": self.max_tokens,
-            },
+            "generationConfig": gen_config,
         }
         if system_parts:
             payload["systemInstruction"] = {"parts": [{"text": "\n\n".join(system_parts)}]}
@@ -492,19 +562,26 @@ class GeminiRunner:
         url = f"{self.BASE_URL}/{self.model}:generateContent"
         t0 = time.perf_counter()
         try:
-            resp = self._client.post(url, params={"key": self._api_key}, json=payload)
-            resp.raise_for_status()
-            data = resp.json()
+            data = _post_json_with_retries(
+                self._client,
+                url,
+                payload,
+                params={"key": self._api_key},
+                max_retries=self.max_retries,
+            )
             latency_ms = (time.perf_counter() - t0) * 1000.0
             candidates = data.get("candidates") or []
             parts = (candidates[0].get("content") or {}).get("parts") or [] if candidates else []
-            text = "\n".join(p.get("text", "") for p in parts)
+            text = "\n".join(p.get("text", "") for p in parts if not p.get("thought"))
             usage = data.get("usageMetadata") or {}
+            cand_tokens = usage.get("candidatesTokenCount")
+            thought_tokens = usage.get("thoughtsTokenCount") or 0
+            out_tokens = (cand_tokens + thought_tokens) if cand_tokens is not None else None
             return GenerationOutput(
                 raw_text=text,
                 latency_ms=latency_ms,
                 input_tokens=usage.get("promptTokenCount"),
-                output_tokens=usage.get("candidatesTokenCount"),
+                output_tokens=out_tokens,
             )
         except Exception as exc:  # noqa: BLE001
             return GenerationOutput(
@@ -660,14 +737,39 @@ def evaluate_examples(
     max_rows: int = 100_000,
     input_cost_per_1m: float | None = None,
     output_cost_per_1m: float | None = None,
+    request_delay_s: float = 0.0,
+    checkpoint_path: Path | None = None,
+    resume: bool = False,
     progress_callback: Callable[[int, int, PerQueryEvalRecord], None] | None = None,
 ) -> BenchmarkReport:
     """Run ``runner`` over ``examples``, execute against SQLite, and score EX."""
     gold_cache: dict[tuple[str, str], ExecutionResult] = {}
+    records_by_id: dict[str, PerQueryEvalRecord] = {}
+    if checkpoint_path is not None:
+        checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
+        if resume and checkpoint_path.exists():
+            for raw_line in checkpoint_path.read_text(encoding="utf-8").splitlines():
+                stripped = raw_line.strip()
+                if not stripped:
+                    continue
+                rec = PerQueryEvalRecord.model_validate_json(stripped)
+                if rec.error_category != "generation_error":
+                    records_by_id[str(rec.question_id)] = rec
+        elif not resume and checkpoint_path.exists():
+            checkpoint_path.unlink()
+
     records: list[PerQueryEvalRecord] = []
     total = len(examples)
 
     for idx, ex in enumerate(examples, start=1):
+        qid = str(ex.question_id)
+        if qid in records_by_id:
+            record = records_by_id[qid]
+            records.append(record)
+            if progress_callback is not None:
+                progress_callback(idx, total, record)
+            continue
+
         db_path = resolve_db_path(databases_dir, ex.db_id)
         cache_key = (ex.db_id, ex.sql)
         if cache_key not in gold_cache:
@@ -731,8 +833,13 @@ def evaluate_examples(
             )
 
         records.append(record)
+        if checkpoint_path is not None and record.error_category != "generation_error":
+            with checkpoint_path.open("a", encoding="utf-8") as ckpt_fh:
+                ckpt_fh.write(record.model_dump_json() + "\n")
         if progress_callback is not None:
             progress_callback(idx, total, record)
+        if request_delay_s > 0 and idx < total:
+            time.sleep(request_delay_s)
 
     cost_in, cost_out = resolve_token_pricing(
         model_name=model_name,
@@ -811,6 +918,7 @@ def build_runner(args: argparse.Namespace) -> ModelRunner:
             max_tokens=args.max_tokens,
             temperature=args.temperature,
             request_timeout_s=args.request_timeout_s,
+            max_retries=args.max_retries,
         )
     if kind == "gemini":
         return GeminiRunner(
@@ -819,6 +927,8 @@ def build_runner(args: argparse.Namespace) -> ModelRunner:
             max_tokens=args.max_tokens,
             temperature=args.temperature,
             request_timeout_s=args.request_timeout_s,
+            max_retries=args.max_retries,
+            thinking_budget=args.gemini_thinking_budget,
         )
     if kind == "hf":
         return HuggingFaceRunner(
@@ -865,9 +975,13 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--limit", type=int, default=None, help="Evaluate only first N queries.")
     parser.add_argument("--timeout-s", type=float, default=3.0)
     parser.add_argument("--max-rows", type=int, default=100_000)
-    parser.add_argument("--max-tokens", type=int, default=512)
+    parser.add_argument("--max-tokens", type=int, default=1024)
     parser.add_argument("--temperature", type=float, default=0.0)
     parser.add_argument("--request-timeout-s", type=float, default=60.0)
+    parser.add_argument("--request-delay-s", type=float, default=0.0)
+    parser.add_argument("--max-retries", type=int, default=4)
+    parser.add_argument("--gemini-thinking-budget", type=int, default=None)
+    parser.add_argument("--resume", action="store_true")
     parser.add_argument("--input-cost-per-1m", type=float, default=None)
     parser.add_argument("--output-cost-per-1m", type=float, default=None)
     parser.add_argument("--quiet", action="store_true")
@@ -876,10 +990,12 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
 
 def main(argv: Sequence[str] | None = None) -> None:
     """Entrypoint for running the locked test-set evaluation."""
+    load_dotenv()
     args = parse_args(argv)
     examples = load_test_split(args.split_path, limit=args.limit)
     databases_dir = resolve_databases_dir(args.databases_dir, args.raw_dir)
     runner = build_runner(args)
+    checkpoint_path = args.output_dir / f"{args.run_name}.partial.jsonl"
 
     def _on_progress(idx: int, total: int, rec: PerQueryEvalRecord) -> None:
         if not args.quiet and (idx % 25 == 0 or idx == total):
@@ -899,9 +1015,14 @@ def main(argv: Sequence[str] | None = None) -> None:
         max_rows=args.max_rows,
         input_cost_per_1m=args.input_cost_per_1m,
         output_cost_per_1m=args.output_cost_per_1m,
+        request_delay_s=args.request_delay_s,
+        checkpoint_path=checkpoint_path,
+        resume=args.resume,
         progress_callback=_on_progress,
     )
     out_path = save_report(report, args.output_dir / f"{args.run_name}.json")
+    if checkpoint_path.exists() and report.summary.generation_errors == 0:
+        checkpoint_path.unlink()
     print(format_summary_table(report))
     print(f"Saved report -> {out_path}")
 

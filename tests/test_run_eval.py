@@ -15,6 +15,7 @@ from eval.run_eval import (
     compute_percentile,
     evaluate_examples,
     format_summary_table,
+    load_dotenv,
     load_test_split,
     main,
     summarize_records,
@@ -245,3 +246,74 @@ def test_summarize_records_empty_list() -> None:
     assert summary.total_queries == 0
     assert summary.execution_accuracy == 0.0
     assert summary.p95_latency_ms == 0.0
+
+
+def test_load_dotenv_sets_unset_vars_only(tmp_path: Path, monkeypatch) -> None:
+    """load_dotenv parses KEY=VALUE lines without overwriting existing env vars."""
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "# comment\nGEMINI_API_KEY='AQ.test_key'\nEXISTING_VAR=from_file\n",
+        encoding="utf-8",
+    )
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setenv("EXISTING_VAR", "from_env")
+
+    loaded = load_dotenv(env_file)
+    assert loaded == {"GEMINI_API_KEY": "AQ.test_key"}
+    assert loaded["GEMINI_API_KEY"] == "AQ.test_key"
+
+
+def test_evaluate_examples_checkpoint_and_resume(tmp_path: Path) -> None:
+    """Checkpoint skips previously completed queries and retries generation errors on resume."""
+    split_path, db_root = _setup_fixture_env(tmp_path)
+    examples = load_test_split(split_path)
+    ckpt = tmp_path / "run.partial.jsonl"
+
+    first_runner = _StubRunner(
+        {
+            101: GenerationOutput(raw_text="SELECT COUNT(*) FROM orders", latency_ms=10.0),
+            102: GenerationOutput(raw_text="", latency_ms=20.0, error="429 rate limit"),
+            103: GenerationOutput(
+                raw_text="SELECT DISTINCT customer FROM orders ORDER BY customer ASC",
+                latency_ms=30.0,
+            ),
+        }
+    )
+    first = evaluate_examples(
+        examples=examples,
+        databases_dir=db_root,
+        runner=first_runner,
+        run_name="ckpt-test",
+        model_name="gemini-3.5-flash-lite",
+        runner_name="gemini",
+        split_path=split_path,
+        checkpoint_path=ckpt,
+        resume=False,
+    )
+    assert first.summary.exact_matches == 2
+    assert first.summary.generation_errors == 1
+
+    calls: list[int | str] = []
+
+    class _CountingRetryRunner:
+        def generate(self, example: EvalExample) -> GenerationOutput:
+            calls.append(example.question_id)
+            return GenerationOutput(
+                raw_text="SELECT SUM(amount) FROM orders WHERE customer = 'alice'",
+                latency_ms=15.0,
+            )
+
+    resumed = evaluate_examples(
+        examples=examples,
+        databases_dir=db_root,
+        runner=_CountingRetryRunner(),
+        run_name="ckpt-test",
+        model_name="gemini-3.5-flash-lite",
+        runner_name="gemini",
+        split_path=split_path,
+        checkpoint_path=ckpt,
+        resume=True,
+    )
+    assert calls == [102]
+    assert resumed.summary.exact_matches == 3
+    assert resumed.summary.generation_errors == 0

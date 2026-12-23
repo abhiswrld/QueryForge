@@ -16,6 +16,7 @@ htmlcov/
 # Datasets, SQLite databases & split artifacts
 data/raw/
 data/splits/*.jsonl
+eval/results/*.partial.jsonl
 *.sqlite
 *.sqlite3
 *.db

@@ -50,7 +50,7 @@ QueryForge/
 | `Qwen2.5-Coder-3B-Instruct` (Untuned Base) | TBD | TBD | TBD | TBD |
 | **QueryForge 3B (QLoRA v1)** | TBD | TBD | TBD | TBD |
 | **QueryForge 3B (QLoRA v2)** | TBD | TBD | TBD | TBD |
-| Frontier API Baseline | TBD | TBD | TBD | TBD |
+| Frontier API Baseline (`gemini-3.5-flash-lite`) | 60.33% | 99.00% | 1,674 ms | $0.70 |
 
 ## Development Setup
 
