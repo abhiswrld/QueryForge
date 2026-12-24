@@ -614,7 +614,10 @@ class HuggingFaceRunner:
         self.max_tokens = max_tokens
         self.tokenizer = AutoTokenizer.from_pretrained(model)
 
-        model_kwargs: dict[str, Any] = {"device_map": "auto"}
+        use_mps = (
+            not load_in_4bit and not torch.cuda.is_available() and torch.backends.mps.is_available()
+        )
+        model_kwargs: dict[str, Any] = {} if use_mps else {"device_map": "auto"}
         if load_in_4bit:
             from transformers import BitsAndBytesConfig
 
@@ -624,10 +627,12 @@ class HuggingFaceRunner:
                 bnb_4bit_compute_dtype=torch.float16,
                 bnb_4bit_use_double_quant=True,
             )
-        elif torch.cuda.is_available() or torch.backends.mps.is_available():
+        elif torch.cuda.is_available() or use_mps:
             model_kwargs["torch_dtype"] = torch.float16
 
         base_model = AutoModelForCausalLM.from_pretrained(model, **model_kwargs)
+        if use_mps:
+            base_model = base_model.to("mps")
         if adapter_path:
             try:
                 from peft import PeftModel
@@ -636,6 +641,10 @@ class HuggingFaceRunner:
             base_model = PeftModel.from_pretrained(base_model, adapter_path)
 
         base_model.eval()
+        if hasattr(base_model, "generation_config"):
+            base_model.generation_config.temperature = None
+            base_model.generation_config.top_p = None
+            base_model.generation_config.top_k = None
         self.model = base_model
 
     def generate(self, example: EvalExample) -> GenerationOutput:

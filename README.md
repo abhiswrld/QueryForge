@@ -47,7 +47,7 @@ QueryForge/
 
 | Model | Execution Accuracy (EX) | Valid SQL Rate | p95 Latency | Est. Cost / 1K Queries |
 | :--- | :---: | :---: | :---: | :---: |
-| `Qwen2.5-Coder-3B-Instruct` (Untuned Base) | TBD | TBD | TBD | TBD |
+| `Qwen2.5-Coder-3B-Instruct` (Untuned Base) | 39.00% | 71.33% | 7,806 ms *(MPS)* | $0.00 *(local)* |
 | **QueryForge 3B (QLoRA v1)** | TBD | TBD | TBD | TBD |
 | **QueryForge 3B (QLoRA v2)** | TBD | TBD | TBD | TBD |
 | Frontier API Baseline (`gemini-3.5-flash-lite`) | 60.33% | 99.00% | 1,674 ms | $0.70 |
