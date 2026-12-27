@@ -70,3 +70,26 @@ uv sync --extra eval --extra backend
 # On GPU (e.g., Google Colab T4):
 pip install -e ".[train,eval]"
 ```
+
+## QLoRA Fine-Tuning (Colab T4)
+
+```bash
+# 1. Download BIRD dev + train archives and prepare DB-disjoint splits
+python -m data.download_bird --splits dev train --cleanup-zips
+python -m data.prepare_dataset
+
+# 2. Validate config & splits before GPU training
+python -m training.train_qlora --dry-run
+
+# 3. Train 4-bit NF4 QLoRA (r=16, alpha=32) and push adapter to Hugging Face Hub
+python -m training.train_qlora --push-to-hub --hub-repo-id <your-hf-username>/queryforge-qwen2.5-coder-3b-qlora
+
+# 4. Evaluate fine-tuned adapter on the locked 300-query test set
+python -m eval.run_eval \
+  --runner hf \
+  --model Qwen/Qwen2.5-Coder-3B-Instruct \
+  --adapter-path checkpoints/queryforge-qwen2.5-coder-3b-qlora/final_adapter \
+  --load-in-4bit \
+  --max-tokens 256 \
+  --run-name queryforge-qlora-v1
+```
