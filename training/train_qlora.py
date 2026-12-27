@@ -314,6 +314,7 @@ def train_qlora(
     hub_repo_id: str | None = None,
 ) -> dict[str, Any]:
     """Execute 4-bit QLoRA fine-tuning, save adapter artifacts, and optionally push to HF Hub."""
+    os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
     import torch
     from datasets import Dataset
     from peft import get_peft_model, prepare_model_for_kbit_training
@@ -345,14 +346,16 @@ def train_qlora(
         )
 
     bnb_config = build_bnb_config(cfg, use_4bit=use_4bit)
+    compute_dtype = resolve_torch_dtype(cfg.quantization.bnb_4bit_compute_dtype)
     model_kwargs: dict[str, Any] = {
         "attn_implementation": cfg.model.attn_implementation,
     }
     if bnb_config is not None:
         model_kwargs["quantization_config"] = bnb_config
+        model_kwargs["torch_dtype"] = compute_dtype
         model_kwargs["device_map"] = "auto"
     elif torch.cuda.is_available():
-        model_kwargs["torch_dtype"] = resolve_torch_dtype(cfg.quantization.bnb_4bit_compute_dtype)
+        model_kwargs["torch_dtype"] = compute_dtype
         model_kwargs["device_map"] = "auto"
 
     model = AutoModelForCausalLM.from_pretrained(cfg.model.base_model_id, **model_kwargs)
@@ -367,6 +370,11 @@ def train_qlora(
 
     peft_config = build_peft_config(cfg)
     model = get_peft_model(model, peft_config)
+    if cfg.training.fp16:
+        # Qwen2.5 defaults to bfloat16; cast trainable params to fp32 for fp16 GradScaler.
+        for param in model.parameters():
+            if param.requires_grad and param.dtype == torch.bfloat16:
+                param.data = param.data.to(torch.float32)
     param_stats = count_trainable_parameters(model)
 
     sft_config = build_sft_config(
