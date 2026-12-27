@@ -370,11 +370,14 @@ def train_qlora(
 
     peft_config = build_peft_config(cfg)
     model = get_peft_model(model, peft_config)
-    if cfg.training.fp16:
-        # Qwen2.5 defaults to bfloat16; cast trainable params to fp32 for fp16 GradScaler.
+    if not cfg.training.bf16:
+        # Qwen2.5 defaults to bfloat16; cast non-4bit params/buffers away from bf16 on T4.
         for param in model.parameters():
-            if param.requires_grad and param.dtype == torch.bfloat16:
+            if param.dtype == torch.bfloat16 and param.__class__.__name__ != "Params4bit":
                 param.data = param.data.to(torch.float32)
+        for buf in model.buffers():
+            if buf.dtype == torch.bfloat16:
+                buf.data = buf.data.to(torch.float32)
     param_stats = count_trainable_parameters(model)
 
     sft_config = build_sft_config(
