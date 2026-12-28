@@ -639,6 +639,8 @@ class HuggingFaceRunner:
             except ImportError as exc:
                 raise ImportError("peft is required when --adapter-path is provided.") from exc
             base_model = PeftModel.from_pretrained(base_model, adapter_path)
+            if not load_in_4bit:
+                base_model = base_model.merge_and_unload()
 
         base_model.eval()
         if hasattr(base_model, "generation_config"):
