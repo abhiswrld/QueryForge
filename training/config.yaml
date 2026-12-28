@@ -46,9 +46,9 @@ training:
   warmup_ratio: 0.05
   weight_decay: 0.01
   max_grad_norm: 0.3
-  logging_steps: 25
-  eval_steps: 100
-  save_steps: 100
+  logging_steps: 10
+  eval_steps: 50
+  save_steps: 50
   gradient_checkpointing: true
   optim: "paged_adamw_8bit"
   fp16: false

@@ -113,6 +113,10 @@ def test_dry_run_summary_and_cli_work_without_gpu(
     assert printed["train_samples"] == 16
     assert printed["estimated_optimizer_steps"] == 2
 
+    main(["--config", str(cfg_path), "--dry-run", "--max-train-samples", "16", "--epochs", "1"])
+    printed_one = json.loads(capsys.readouterr().out)
+    assert printed_one["estimated_optimizer_steps"] == 1
+
 
 def test_count_trainable_parameters_counts_grad_weights() -> None:
     """Parameter counter reports exact trainable vs total parameter counts."""

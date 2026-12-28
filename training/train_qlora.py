@@ -301,6 +301,39 @@ def build_dry_run_summary(
     }
 
 
+def _create_sft_trainer(
+    *,
+    use_fp16_autocast: bool,
+    **trainer_kwargs: Any,
+) -> Any:
+    """Create ``SFTTrainer``, optionally enabling CUDA float16 autocast without GradScaler."""
+    import torch
+    from trl import SFTTrainer
+
+    if not use_fp16_autocast:
+        return SFTTrainer(**trainer_kwargs)
+
+    class _AmpAutocastSFTTrainer(SFTTrainer):
+        """Run forward/loss under CUDA float16 autocast so T4 Tensor Cores stay active."""
+
+        def compute_loss(
+            self,
+            model: Any,
+            inputs: Any,
+            return_outputs: bool = False,
+            num_items_in_batch: Any = None,
+        ) -> Any:
+            with torch.amp.autocast("cuda", dtype=torch.float16):
+                return super().compute_loss(
+                    model,
+                    inputs,
+                    return_outputs=return_outputs,
+                    num_items_in_batch=num_items_in_batch,
+                )
+
+    return _AmpAutocastSFTTrainer(**trainer_kwargs)
+
+
 def train_qlora(
     cfg: QueryForgeTrainConfig,
     *,
@@ -397,7 +430,13 @@ def train_qlora(
     elif "tokenizer" in trainer_sig:
         trainer_kwargs["tokenizer"] = tokenizer
 
-    trainer = SFTTrainer(**trainer_kwargs)
+    use_fp16_autocast = (
+        torch.cuda.is_available()
+        and not cfg.training.fp16
+        and not cfg.training.bf16
+        and compute_dtype == torch.float16
+    )
+    trainer = _create_sft_trainer(use_fp16_autocast=use_fp16_autocast, **trainer_kwargs)
     train_result = trainer.train(resume_from_checkpoint=resume_from_checkpoint)
 
     eval_metrics: dict[str, Any] = {}
@@ -444,6 +483,9 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--output-dir", type=Path, default=None)
     parser.add_argument("--max-train-samples", type=int, default=None)
     parser.add_argument("--max-val-samples", type=int, default=None)
+    parser.add_argument("--epochs", type=int, default=None)
+    parser.add_argument("--save-steps", type=int, default=None)
+    parser.add_argument("--eval-steps", type=int, default=None)
     parser.add_argument("--skip-val", action="store_true")
     parser.add_argument("--no-4bit", action="store_true", help="Disable 4-bit NF4 quantization.")
     parser.add_argument("--resume-from-checkpoint", default=None)
@@ -457,11 +499,28 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+def apply_cli_overrides(
+    cfg: QueryForgeTrainConfig,
+    args: argparse.Namespace,
+) -> QueryForgeTrainConfig:
+    """Apply optional CLI hyperparameter overrides to a validated config."""
+    training_updates: dict[str, Any] = {}
+    if getattr(args, "epochs", None) is not None:
+        training_updates["num_train_epochs"] = args.epochs
+    if getattr(args, "save_steps", None) is not None:
+        training_updates["save_steps"] = args.save_steps
+    if getattr(args, "eval_steps", None) is not None:
+        training_updates["eval_steps"] = args.eval_steps
+    if not training_updates:
+        return cfg
+    return cfg.model_copy(update={"training": cfg.training.model_copy(update=training_updates)})
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     """CLI entrypoint for QLoRA fine-tuning."""
     load_dotenv()
     args = parse_args(argv)
-    cfg = load_config(args.config)
+    cfg = apply_cli_overrides(load_config(args.config), args)
 
     if args.dry_run:
         summary = build_dry_run_summary(
