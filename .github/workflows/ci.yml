@@ -20,7 +20,7 @@ jobs:
           enable-cache: true
 
       - name: Set up Python & install dev dependencies
-        run: uv sync --frozen --extra backend
+        run: uv sync --frozen --extra eval --extra backend
 
       - name: Run Ruff linter
         run: uv run ruff check .
