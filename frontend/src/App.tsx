@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { BarChart3, TerminalSquare } from "lucide-react";
 import { fetchEvalSummary, fetchHealth, fetchSchemas } from "./api";
 import { EvalDashboard } from "./components/EvalDashboard";
 import { SqlPlayground } from "./components/SqlPlayground";
@@ -37,73 +36,60 @@ export default function App() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
-      <header className="sticky top-0 z-20 border-b border-slate-800/80 bg-slate-950/90 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-6 py-3.5">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-emerald-500/40 bg-emerald-500/15 font-mono text-sm font-bold text-emerald-300">
-              QF
+    <div className="min-h-screen bg-zinc-50 text-zinc-900">
+      <header className="border-b border-zinc-200 bg-white">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-baseline justify-between gap-4 px-6 pt-4">
+          <div className="flex flex-wrap items-baseline gap-6 pb-3">
+            <div className="flex items-baseline gap-2.5">
+              <h1 className="text-base font-semibold tracking-tight text-zinc-950">QueryForge</h1>
+              <span className="text-xs text-zinc-500">BIRD-SQL Text-to-SQL</span>
             </div>
-            <div>
-              <h1 className="text-base font-semibold tracking-tight text-white">QueryForge</h1>
-              <p className="text-xs text-slate-400">
-                QLoRA Text-to-SQL Engine · Read-Only SQLite Eval Harness
-              </p>
-            </div>
-          </div>
 
-          <div className="flex items-center gap-3">
-            <nav className="flex rounded-lg border border-slate-800 bg-slate-900 p-1">
+            <nav className="flex items-center gap-5 text-sm">
               <button
                 type="button"
                 onClick={() => setTab("dashboard")}
-                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
+                className={`-mb-[13px] border-b-2 pb-3 font-medium transition-colors ${
                   tab === "dashboard"
-                    ? "bg-slate-800 text-white"
-                    : "text-slate-400 hover:text-slate-200"
+                    ? "border-zinc-900 text-zinc-950"
+                    : "border-transparent text-zinc-500 hover:text-zinc-800"
                 }`}
               >
-                <BarChart3 className="h-3.5 w-3.5" />
-                Eval Dashboard
+                Benchmarks
               </button>
               <button
                 type="button"
                 onClick={() => setTab("playground")}
-                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
+                className={`-mb-[13px] border-b-2 pb-3 font-medium transition-colors ${
                   tab === "playground"
-                    ? "bg-slate-800 text-white"
-                    : "text-slate-400 hover:text-slate-200"
+                    ? "border-zinc-900 text-zinc-950"
+                    : "border-transparent text-zinc-500 hover:text-zinc-800"
                 }`}
               >
-                <TerminalSquare className="h-3.5 w-3.5" />
                 SQL Playground
               </button>
             </nav>
-
-            {health && (
-              <span className="hidden items-center gap-1.5 rounded-full border border-emerald-800/70 bg-emerald-950/60 px-3 py-1 text-xs text-emerald-300 sm:inline-flex">
-                <span className="h-2 w-2 rounded-full bg-emerald-400" />
-                {health.sqlite_databases} SQLite DBs · {health.inference_mode}
-              </span>
-            )}
           </div>
+
+          {health && (
+            <div className="pb-3 font-mono text-xs text-zinc-500">
+              {health.sqlite_databases} sqlite dbs · mode:{health.inference_mode}
+            </div>
+          )}
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl px-6 py-6">
+      <main className="mx-auto max-w-6xl px-6 py-7">
         {error ? (
-          <div className="rounded-xl border border-rose-800 bg-rose-950/40 p-5 text-sm text-rose-200">
-            <p className="font-semibold">Backend connection error</p>
-            <p className="mt-1 text-xs text-rose-300">{error}</p>
-            <p className="mt-2 font-mono text-xs text-slate-300">
-              Start FastAPI with: uv run --extra backend --extra eval uvicorn backend.main:app
-              --reload
-            </p>
+          <div className="rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-900">
+            <p className="font-medium">Backend unreachable</p>
+            <p className="mt-1 text-xs text-red-700">{error}</p>
+            <pre className="mt-2 overflow-x-auto rounded border border-red-200 bg-white px-2.5 py-1.5 text-xs text-zinc-800">
+              uv run --extra eval --extra backend uvicorn backend.main:app --reload
+            </pre>
           </div>
         ) : !evalData ? (
-          <div className="py-16 text-center text-sm text-slate-400">
-            Loading QueryForge benchmarks and schemas...
-          </div>
+          <div className="py-12 text-sm text-zinc-500">Loading evaluation artifacts...</div>
         ) : tab === "dashboard" ? (
           <EvalDashboard data={evalData} />
         ) : (
