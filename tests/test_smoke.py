@@ -21,6 +21,7 @@ def test_training_config_loads_and_matches_qlora_spec() -> None:
     assert cfg.lora.lora_alpha == 32
     assert cfg.data.test_samples == 300
     assert len({cfg.data.train_file, cfg.data.val_file, cfg.data.test_file}) == 3
+    assert cfg.training.save_steps % cfg.training.eval_steps == 0
 
 
 def test_execution_result_contract() -> None:
