@@ -71,6 +71,21 @@ uv sync --extra eval --extra backend
 pip install -e ".[train,eval]"
 ```
 
+## Dashboard & API Serving
+
+Run the FastAPI backend and the React benchmarking dashboard locally:
+
+```bash
+# 1. Install backend + evaluation dependencies
+uv sync --extra eval --extra backend
+
+# 2. Start the FastAPI server (http://127.0.0.1:8000)
+uv run uvicorn backend.main:app --reload --port 8000
+
+# 3. In a second terminal, start the Vite frontend (http://127.0.0.1:5173)
+cd frontend && npm install && npm run dev
+```
+
 ## QLoRA Fine-Tuning (Colab T4)
 
 ```bash
