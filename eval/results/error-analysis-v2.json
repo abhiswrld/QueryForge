@@ -1,0 +1,342 @@
+{
+  "candidate_run": "queryforge-qlora-v2",
+  "total_queries": 300,
+  "exact_matches": 125,
+  "total_failures": 175,
+  "failure_modes": {
+    "wrong_or_missing_join": 49,
+    "hallucinated_column_or_table": 43,
+    "filter_or_predicate_error": 39,
+    "missing_or_extra_distinct": 18,
+    "aggregation_or_grouping_error": 17,
+    "syntax_or_runtime_error": 9
+  },
+  "failures_by_db": {
+    "formula_1": 25,
+    "thrombosis_prediction": 24,
+    "card_games": 22,
+    "european_football_2": 20,
+    "financial": 16,
+    "toxicology": 16,
+    "codebase_community": 16,
+    "california_schools": 14,
+    "student_club": 10,
+    "debit_card_specializing": 7,
+    "superhero": 5
+  },
+  "failures_by_difficulty": {
+    "challenging": 22,
+    "moderate": 60,
+    "simple": 93
+  },
+  "regression_vs_baseline": {
+    "baseline_run": "base-qwen2.5-coder-3b",
+    "candidate_run": "queryforge-qlora-v2",
+    "fixed_count": 29,
+    "regressed_count": 21,
+    "both_passed": 96,
+    "both_failed": 154,
+    "net_gain": 8,
+    "regressed_by_db": {
+      "toxicology": 4,
+      "european_football_2": 4,
+      "financial": 3,
+      "superhero": 2,
+      "card_games": 2,
+      "formula_1": 2,
+      "debit_card_specializing": 1,
+      "student_club": 1,
+      "codebase_community": 1,
+      "thrombosis_prediction": 1
+    },
+    "regressed_by_difficulty": {
+      "challenging": 2,
+      "moderate": 7,
+      "simple": 12
+    },
+    "fixed_question_ids": [
+      501,
+      352,
+      1111,
+      100,
+      820,
+      798,
+      733,
+      1229,
+      1262,
+      1287,
+      1162,
+      11,
+      471,
+      580,
+      688,
+      1485,
+      1034,
+      1044,
+      139,
+      874,
+      872,
+      861,
+      1380,
+      1337,
+      757,
+      737,
+      1306,
+      289,
+      35
+    ],
+    "regressed_question_ids": [
+      724,
+      253,
+      401,
+      1509,
+      1146,
+      865,
+      1316,
+      800,
+      284,
+      373,
+      541,
+      1140,
+      1039,
+      92,
+      104,
+      111,
+      849,
+      1210,
+      325,
+      238,
+      1070
+    ]
+  },
+  "samples_by_mode": {
+    "missing_or_extra_distinct": [
+      {
+        "question_id": 521,
+        "db_id": "card_games",
+        "difficulty": "challenging",
+        "error_category": "wrong_result",
+        "failure_mode": "missing_or_extra_distinct",
+        "question": "Among the cards whose version of frame style is 1997, what is the status of the card illustrated by D. Alexander Gregory in legacy play format that has sensitive content or Wizards of the Coast?",
+        "evidence": "version of frame style is 1997 refers to frameVersion = '1997'; illustrated by D. Alexander Gregory refers to artist = 'D. Alexander Gregory'; sensitive content refers to hasContentWarning = 1; legacy play format refers to format = 'legacy'; status of the card refers to status",
+        "gold_sql": "SELECT DISTINCT T2.status FROM cards AS T1 INNER JOIN legalities AS T2 ON T2.uuid = T1.uuid WHERE T1.frameVersion = 1997 AND T1.hasContentWarning = 1 AND T1.artist = 'D. Alexander Gregory' AND T2.format = 'legacy'",
+        "pred_sql": "SELECT T2.status FROM cards AS T1 INNER JOIN legalities AS T2 ON T1.uuid = T2.uuid WHERE T1.artist = 'D. Alexander Gregory' AND T1.frameVersion = '1997' AND T1.hasContentWarning = 1 AND T2.format = 'legacy'",
+        "error_reason": "Result mismatch (gold_rows=1, pred_rows=2, order_sensitive=False)."
+      },
+      {
+        "question_id": 253,
+        "db_id": "toxicology",
+        "difficulty": "challenging",
+        "error_category": "wrong_result",
+        "failure_mode": "missing_or_extra_distinct",
+        "question": "List the elements of all the triple bonds.",
+        "evidence": "triple bond refers to bond_type = '#';",
+        "gold_sql": "SELECT DISTINCT T3.element FROM bond AS T1 INNER JOIN connected AS T2 ON T1.bond_id = T2.bond_id INNER JOIN atom AS T3 ON T2.atom_id = T3.atom_id WHERE T1.bond_type = '#'",
+        "pred_sql": "SELECT T1.element FROM atom AS T1 INNER JOIN connected AS T2 ON T1.atom_id = T2.atom_id INNER JOIN bond AS T3 ON T2.bond_id = T3.bond_id WHERE T3.bond_type = '#'",
+        "error_reason": "Result mismatch (gold_rows=4, pred_rows=12, order_sensitive=False)."
+      },
+      {
+        "question_id": 281,
+        "db_id": "toxicology",
+        "difficulty": "challenging",
+        "error_category": "wrong_result",
+        "failure_mode": "missing_or_extra_distinct",
+        "question": "Tally the toxicology element of the 4th atom of each molecule that was carcinogenic.",
+        "evidence": "label = '+' means molecules are carcinogenic; 4th atom of each molecule refers to substr(atom_id, 7, 1) = '4';",
+        "gold_sql": "SELECT DISTINCT T1.element FROM atom AS T1 INNER JOIN molecule AS T2 ON T1.molecule_id = T2.molecule_id WHERE T2.label = '+' AND SUBSTR(T1.atom_id, -1) = '4' AND LENGTH(T1.atom_id) = 7",
+        "pred_sql": "SELECT T1.element FROM atom AS T1 INNER JOIN molecule AS T2 ON T1.molecule_id = T2.molecule_id WHERE T2.label = '+' AND SUBSTR(T1.atom_id, 7, 1) = '4'",
+        "error_reason": "Result mismatch (gold_rows=8, pred_rows=269, order_sensitive=False)."
+      }
+    ],
+    "wrong_or_missing_join": [
+      {
+        "question_id": 1041,
+        "db_id": "european_football_2",
+        "difficulty": "challenging",
+        "error_category": "wrong_result",
+        "failure_mode": "wrong_or_missing_join",
+        "question": "For the teams with normal build-up play dribbling class in 2014, List the names of the teams with less than average chance creation passing, in descending order of chance creation passing.",
+        "evidence": "normal build-up play dribbling class refers to buildUpPlayDribblingClass = 'Normal'; in 2014 refers to date > = '2014-01-01 00:00:00' AND date < = '2014-01-31 00:00:00'; names of the teams refers to team_long_name; less than average chance creation passing = DIVIDE(SUM(chanceCreationPassing), COUNT(id)) > chanceCreationPassing;",
+        "gold_sql": "SELECT t3.team_long_name FROM Team AS t3 INNER JOIN Team_Attributes AS t4 ON t3.team_api_id = t4.team_api_id WHERE t4.buildUpPlayDribblingClass = 'Normal' AND t4.chanceCreationPassing < ( SELECT CAST(SUM(t2.chanceCreationPassing) AS REAL) / COUNT(t1.id) FROM Team AS t1 INNER JOIN Team_Attributes AS t2 ON t1.team_api_id = t2.team_api_id WHERE t2.buildUpPlayDribblingClass = 'Normal' AND SUBSTR(t2.`date`, 1, 4) = '2014') ORDER BY t4.chanceCreationPassing DESC",
+        "pred_sql": "SELECT T1.team_long_name FROM Team AS T1 INNER JOIN Team_Attributes AS T2 ON T1.team_api_id = T2.team_api_id WHERE T2.buildUpPlayDribblingClass = 'Normal' AND T2.date LIKE '2014%' GROUP BY T1.team_long_name HAVING SUM(T2.chanceCreationPassing) / COUNT(T2.id) < ( SELECT AVG(T2.chanceCreationPassing) FROM Team_Attributes AS T2 WHERE T2.buildUpPlayDribblingClass = 'Normal' AND T2.date LIKE '2014%' ) ORDER BY SUM(T2.chanceCreationPassing) DESC",
+        "error_reason": "Result mismatch (gold_rows=220, pred_rows=106, order_sensitive=True)."
+      },
+      {
+        "question_id": 1058,
+        "db_id": "european_football_2",
+        "difficulty": "challenging",
+        "error_category": "wrong_result",
+        "failure_mode": "wrong_or_missing_join",
+        "question": "Who has the highest average finishing rate between the highest and shortest football player?",
+        "evidence": "finishing rate refers to finishing; highest average finishing rate = MAX(AVG(finishing)); highest football player refers to MAX(height); shortest football player refers to MIN(height);",
+        "gold_sql": "SELECT A FROM ( SELECT AVG(finishing) result, 'Max' A FROM Player AS T1 INNER JOIN Player_Attributes AS T2 ON T1.player_api_id = T2.player_api_id WHERE T1.height = ( SELECT MAX(height) FROM Player ) UNION SELECT AVG(finishing) result, 'Min' A FROM Player AS T1 INNER JOIN Player_Attributes AS T2 ON T1.player_api_id = T2.player_api_id WHERE T1.height = ( SELECT MIN(height) FROM Player ) ) ORDER BY result DESC LIMIT 1",
+        "pred_sql": "SELECT T1.player_name FROM Player AS T1 INNER JOIN Player_Attributes AS T2 ON T1.id = T2.player_api_id WHERE T1.height BETWEEN ( SELECT MIN(T1.height) FROM Player AS T1 INNER JOIN Player_Attributes AS T2 ON T1.id = T2.player_api_id ) AND ( SELECT MAX(T1.height) FROM Player AS T1 INNER JOIN Player_Attributes AS T2 ON T1.id = T2.player_api_id ) ORDER BY T2.finishing DESC LIMIT 1",
+        "error_reason": "Result mismatch (gold_rows=1, pred_rows=1, order_sensitive=True)."
+      },
+      {
+        "question_id": 880,
+        "db_id": "formula_1",
+        "difficulty": "challenging",
+        "error_category": "wrong_result",
+        "failure_mode": "wrong_or_missing_join",
+        "question": "Paul di Resta was in the No. 853 race, what percent faster did he finish in the 853rd race than the next race for the fastest lap speed?",
+        "evidence": "Paul di Resta refers to the full name of the driver; Full name of the driver refers to drivers.forename ='Paul' and drivers.surname = 'di Resta'; race number refers to raceId; percentage = DIVIDE(SUBTRACT(fastestLapSpeed(raceId = 853), (fastestLapSpeed (raceId = 854)) * 100 , (fastestLapSpeed(raceId = 853))",
+        "gold_sql": "SELECT (SUM(IIF(T2.raceId = 853, T2.fastestLapSpeed, 0)) - SUM(IIF(T2.raceId = 854, T2.fastestLapSpeed, 0))) * 100 / SUM(IIF(T2.raceId = 853, T2.fastestLapSpeed, 0)) FROM drivers AS T1 INNER JOIN results AS T2 ON T2.driverId = T1.driverId WHERE T1.forename = 'Paul' AND T1.surname = 'di Resta'",
+        "pred_sql": "SELECT CAST((T1.fastestLapSpeed - T2.fastestLapSpeed) AS REAL) * 100 / T2.fastestLapSpeed FROM results AS T1 INNER JOIN results AS T2 ON T1.driverId = T2.driverId WHERE T1.raceId = 853 AND T2.raceId = 854 AND T1.driverId = ( SELECT driverId FROM drivers WHERE forename = 'Paul' AND surname = 'di Resta' )",
+        "error_reason": "Result mismatch (gold_rows=1, pred_rows=1, order_sensitive=False)."
+      }
+    ],
+    "hallucinated_column_or_table": [
+      {
+        "question_id": 116,
+        "db_id": "financial",
+        "difficulty": "challenging",
+        "error_category": "no_such_column",
+        "failure_mode": "hallucinated_column_or_table",
+        "question": "For the client whose loan was approved first in 1993/7/5, what is the increase rate of his/her account balance from 1993/3/22 to 1998/12/27?",
+        "evidence": "Increase rate of his/her account balance = [(balance of date A - balance of date B) / balance of Date B] * 100%",
+        "gold_sql": "SELECT CAST((SUM(IIF(T3.date = '1998-12-27', T3.balance, 0)) - SUM(IIF(T3.date = '1993-03-22', T3.balance, 0))) AS REAL) * 100 / SUM(IIF(T3.date = '1993-03-22', T3.balance, 0)) FROM loan AS T1 INNER JOIN account AS T2 ON T1.account_id = T2.account_id INNER JOIN trans AS T3 ON T3.account_id = T2.account_id WHERE T1.date = '1993-07-05'",
+        "pred_sql": "SELECT SUM(CAST(T2.balance AS REAL) - T1.balance) / T1.balance FROM loan AS T1 INNER JOIN trans AS T2 ON T1.account_id = T2.account_id WHERE T1.`date` = '1993-07-05' AND T2.`date` BETWEEN '1993-03-22' AND '1998-12-27'",
+        "error_reason": "no such column: T1.balance"
+      },
+      {
+        "question_id": 1236,
+        "db_id": "thrombosis_prediction",
+        "difficulty": "challenging",
+        "error_category": "no_such_column",
+        "failure_mode": "hallucinated_column_or_table",
+        "question": "For all the female patient age 50 and above, who has abnormal red blood cell count. State if they were admitted to hospital.",
+        "evidence": "female patient refers to Sex = 'F'; age 50 and above = SUBTRACT(year(current_timestamp), year(Birthday)) > = 50; abnormal red blood cell count refers to RBC < = 3.5 or RBC > = 6.0; Admission = '+' means the patient was admitted to the hospital; Admission = '-' means the patient was not admitted to the hospital;",
+        "gold_sql": "SELECT DISTINCT T1.ID, T1.Admission FROM Patient AS T1 INNER JOIN Laboratory AS T2 ON T1.ID = T2.ID WHERE T1.SEX = 'F' AND (T2.RBC <= 3.5 OR T2.RBC >= 6.0) AND STRFTIME('%Y', CURRENT_TIMESTAMP) - STRFTIME('%Y', T1.Birthday) >= 50",
+        "pred_sql": "SELECT T1.ID, T1.Sex, T1.Birthday, T1.Admission FROM Patient AS T1 INNER JOIN Examination AS T2 ON T1.ID = T2.ID WHERE T1.Sex = 'F' AND STRFTIME('%Y', CURRENT_TIMESTAMP) - STRFTIME('%Y', T1.Birthday) >= 50 AND (T2.RBC <= 3.5 OR T2.RBC >= 6.0)",
+        "error_reason": "no such column: T2.RBC"
+      },
+      {
+        "question_id": 198,
+        "db_id": "toxicology",
+        "difficulty": "challenging",
+        "error_category": "no_such_column",
+        "failure_mode": "hallucinated_column_or_table",
+        "question": "On average how many carcinogenic molecules are single bonded?",
+        "evidence": "carcinogenic molecules refers to label = '+'; single-bonded refers to bond_type = '-'; average = DIVIDE(SUM(bond_type = '-'), COUNT(atom_id))",
+        "gold_sql": "SELECT AVG(single_bond_count) FROM (SELECT T3.molecule_id, COUNT(T1.bond_type) AS single_bond_count FROM bond AS T1  INNER JOIN atom AS T2 ON T1.molecule_id = T2.molecule_id INNER JOIN molecule AS T3 ON T3.molecule_id = T2.molecule_id WHERE T1.bond_type = '-' AND T3.label = '+' GROUP BY T3.molecule_id) AS subquery",
+        "pred_sql": "SELECT CAST(COUNT(T1.molecule_id) AS REAL) / COUNT(DISTINCT T2.atom_id) FROM molecule AS T1 INNER JOIN bond AS T2 ON T1.molecule_id = T2.molecule_id WHERE T1.label = '+' AND T2.bond_type = '-'",
+        "error_reason": "no such column: T2.atom_id"
+      }
+    ],
+    "aggregation_or_grouping_error": [
+      {
+        "question_id": 994,
+        "db_id": "formula_1",
+        "difficulty": "challenging",
+        "error_category": "wrong_result",
+        "failure_mode": "aggregation_or_grouping_error",
+        "question": "Which constructor scored most points from Monaco Grand Prix between 1980 and 2010? List the score, name and nationality of this team.",
+        "evidence": "Monaco Grand Priz refers to the race; race in year between 1980 and 2010",
+        "gold_sql": "SELECT SUM(T1.points), T2.name, T2.nationality FROM constructorResults AS T1 INNER JOIN constructors AS T2 ON T1.constructorId = T2.constructorId INNER JOIN races AS T3 ON T3.raceid = T1.raceid WHERE T3.name = 'Monaco Grand Prix' AND T3.year BETWEEN 1980 AND 2010 GROUP BY T2.name ORDER BY SUM(T1.points) DESC LIMIT 1",
+        "pred_sql": "SELECT T2.points, T1.name, T1.nationality FROM constructors AS T1 INNER JOIN constructorResults AS T2 ON T1.constructorId = T2.constructorId INNER JOIN races AS T3 ON T2.raceId = T3.raceId WHERE T3.year BETWEEN 1980 AND 2010 AND T3.name = 'Monaco Grand Prix' ORDER BY T2.points DESC LIMIT 1",
+        "error_reason": "Result mismatch (gold_rows=1, pred_rows=1, order_sensitive=True)."
+      },
+      {
+        "question_id": 1359,
+        "db_id": "student_club",
+        "difficulty": "challenging",
+        "error_category": "wrong_result",
+        "failure_mode": "aggregation_or_grouping_error",
+        "question": "How many times was the budget in Advertisement for \"Yearly Kickoff\" meeting more than \"October Meeting\"?",
+        "evidence": "budget in Advertisement refer to category = 'Advertisement' in the budget table; DIVIDE(SUM(amount when event_name = 'Yearly Kickoff'), SUM(amount when event_name = 'October Meeting'))",
+        "gold_sql": "SELECT CAST(SUM(CASE WHEN T2.event_name = 'Yearly Kickoff' THEN T1.amount ELSE 0 END) AS REAL) / SUM(CASE WHEN T2.event_name = 'October Meeting' THEN T1.amount ELSE 0 END) FROM budget AS T1 INNER JOIN event AS T2 ON T1.link_to_event = T2.event_id WHERE T1.category = 'Advertisement' AND T2.type = 'Meeting'",
+        "pred_sql": "SELECT COUNT(T1.event_id) FROM event AS T1 INNER JOIN budget AS T2 ON T1.event_id = T2.link_to_event WHERE T2.category = 'Advertisement' AND (T1.event_name = 'Yearly Kickoff' OR T1.event_name = 'October Meeting')",
+        "error_reason": "Result mismatch (gold_rows=1, pred_rows=1, order_sensitive=False)."
+      },
+      {
+        "question_id": 1243,
+        "db_id": "thrombosis_prediction",
+        "difficulty": "challenging",
+        "error_category": "wrong_result",
+        "failure_mode": "aggregation_or_grouping_error",
+        "question": "For all patients who are older than 55 years old, what is the percentage of female who has abnormal prothrombin time (PT)?",
+        "evidence": "older than 55 years old = SUBTRACT(year(current_timestamp), year(Birthday)) > 55; abnormal prothrombin time (PT) refers to PT > = 14; percentage = DIVIDE(SUM(PT > = 14 AND SEX = 'F'), SUM(PT > = 14)) * 100; female refers to sex = 'F';",
+        "gold_sql": "SELECT CAST(SUM(CASE WHEN T2.PT >= 14 AND T1.SEX = 'F' THEN 1 ELSE 0 END) AS REAL) * 100 / COUNT(*) FROM Patient AS T1 INNER JOIN Laboratory AS T2 ON T1.ID = T2.ID WHERE STRFTIME('%Y', CURRENT_TIMESTAMP) - STRFTIME('%Y', T1.Birthday) > 55",
+        "pred_sql": "SELECT CAST(COUNT(CASE WHEN T1.SEX = 'F' THEN 1 ELSE NULL END) AS REAL) * 100 / COUNT(T1.ID) FROM Patient AS T1 INNER JOIN Laboratory AS T2 ON T1.ID = T2.ID WHERE STRFTIME('%Y', CURRENT_TIMESTAMP) - STRFTIME('%Y', T1.Birthday) > 55 AND T2.PT >= 14",
+        "error_reason": "Result mismatch (gold_rows=1, pred_rows=1, order_sensitive=False)."
+      }
+    ],
+    "syntax_or_runtime_error": [
+      {
+        "question_id": 724,
+        "db_id": "superhero",
+        "difficulty": "challenging",
+        "error_category": "syntax_error",
+        "failure_mode": "syntax_or_runtime_error",
+        "question": "Please list the superhero names of all the superheroes that have blue eyes and blond hair.",
+        "evidence": "blue eyes refers to colour = 'Blue' and eye_colour_id = colour.id; blond hair refers to colour = 'Blond' and hair_colour_id = colour.id; super power of \"Agility\" refers to power_name = 'Agility'",
+        "gold_sql": "SELECT T1.superhero_name FROM superhero AS T1 INNER JOIN colour AS T2 ON T1.eye_colour_id = T2.id INNER JOIN colour AS T3 ON T1.hair_colour_id = T3.id WHERE T2.colour = 'Blue' AND T3.colour = 'Blond'",
+        "pred_sql": "SELECT T1.superhero_name FROM superhero AS T1 INNER JOIN colour AS T2 ON T1.eye_colour_id = T2.id WHERE T2.colour = 'Blue' INNER JOIN colour AS T3 ON T1.hair_colour_id = T3.id WHERE T3.colour = 'Blond'",
+        "error_reason": "near \"INNER\": syntax error"
+      },
+      {
+        "question_id": 1257,
+        "db_id": "thrombosis_prediction",
+        "difficulty": "challenging",
+        "error_category": "runtime_error",
+        "failure_mode": "syntax_or_runtime_error",
+        "question": "Among the patients whose creatinine level is abnormal, how many of them aren't 70 yet?",
+        "evidence": "creatinine level is abnormal refers to CRE >= 1.5; aren't 70 yet refers to SUBTRACT((YEAR(CURDATE()), YEAR(Birthday))) < 70;",
+        "gold_sql": "SELECT COUNT(DISTINCT T1.ID) FROM Patient AS T1 INNER JOIN Laboratory AS T2 ON T1.ID = T2.ID WHERE T2.CRE >= 1.5 AND STRFTIME('%Y', Date('now')) - STRFTIME('%Y', T1.Birthday) < 70",
+        "pred_sql": "SELECT COUNT(T1.ID) FROM Patient AS T1 INNER JOIN Laboratory AS T2 ON T1.ID = T2.ID WHERE T2.CRE >= 1.5 AND STRFTIME('%Y', CURDATE()) - STRFTIME('%Y', T1.Birthday) < 70",
+        "error_reason": "no such function: CURDATE"
+      },
+      {
+        "question_id": 1160,
+        "db_id": "thrombosis_prediction",
+        "difficulty": "moderate",
+        "error_category": "runtime_error",
+        "failure_mode": "syntax_or_runtime_error",
+        "question": "What is the percentage of female patient had total protein not within the normal range?",
+        "evidence": "female refers to sex = 'F'; total protein not within the normal range refers to TP < '6.0' or TP > '8.5'; calculation = DIVIDE((ID where sex = 'F' and TP < '6.0' or TP > '8.5'), COUNT(ID)) * 100",
+        "gold_sql": "SELECT CAST(SUM(CASE WHEN T1.SEX = 'F' AND (T2.TP < 6.0 OR T2.TP > 8.5) THEN 1 ELSE 0 END) AS REAL) * 100 / COUNT(*) FROM Patient AS T1 INNER JOIN Laboratory AS T2 ON T1.ID = T2.ID WHERE T1.SEX = 'F'",
+        "pred_sql": "SELECT CAST(SUM(CASE WHEN TP < 6 OR TP > 8 THEN 1 ELSE 0 END) AS REAL) * 100 / COUNT(ID) FROM Patient AS T1 INNER JOIN Laboratory AS T2 ON T1.ID = T2.ID WHERE T1.SEX = 'F'",
+        "error_reason": "ambiguous column name: ID"
+      }
+    ],
+    "filter_or_predicate_error": [
+      {
+        "question_id": 1242,
+        "db_id": "thrombosis_prediction",
+        "difficulty": "challenging",
+        "error_category": "wrong_result",
+        "failure_mode": "filter_or_predicate_error",
+        "question": "For laboratory examinations take in 1984, list all patients below 50 years old with normal platelet level.",
+        "evidence": "laboratory examinations take in 1984 refers to YEAR(Date) = '1984'; below 50 years old = SUBTRACT(year(current_timestamp), year(Birthday)) < 50; normal platelet level refers to PLT between 100 and 400;",
+        "gold_sql": "SELECT DISTINCT T1.ID FROM Patient AS T1 INNER JOIN Laboratory AS T2 ON T1.ID = T2.ID WHERE T2.PLT BETWEEN 100 AND 400 AND STRFTIME('%Y', T2.Date) - STRFTIME('%Y', T1.Birthday) < 50 AND STRFTIME('%Y', T2.Date) = '1984'",
+        "pred_sql": "SELECT DISTINCT T1.ID FROM Patient AS T1 INNER JOIN Laboratory AS T2 ON T1.ID = T2.ID WHERE STRFTIME('%Y', T2.`Date`) = '1984' AND STRFTIME('%Y', CURRENT_TIMESTAMP) - STRFTIME('%Y', T1.Birthday) < 50 AND T2.PLT BETWEEN 100 AND 400",
+        "error_reason": "Result mismatch (gold_rows=76, pred_rows=5, order_sensitive=False)."
+      },
+      {
+        "question_id": 1168,
+        "db_id": "thrombosis_prediction",
+        "difficulty": "challenging",
+        "error_category": "wrong_result",
+        "failure_mode": "filter_or_predicate_error",
+        "question": "The oldest SJS patient's medical laboratory work was completed on what date, and what age was the patient when they initially arrived at the hospital?",
+        "evidence": "The larger the birthday value, the younger the person is, and vice versa; 'SJS' refers to diagnosis; (SUBTRACT(year(`First Date`)), year(Birthday)); age of the patients when they initially arrived at the hospital refers to year(Birthday)",
+        "gold_sql": "SELECT T1.Date, STRFTIME('%Y', T2.`First Date`) - STRFTIME('%Y', T2.Birthday),T2.Birthday FROM Laboratory AS T1 INNER JOIN Patient AS T2 ON T1.ID = T2.ID WHERE T2.Diagnosis = 'SJS' AND T2.Birthday IS NOT NULL ORDER BY T2.Birthday ASC LIMIT 1",
+        "pred_sql": "SELECT T1.`First Date`, STRFTIME('%Y', T1.Birthday) - STRFTIME('%Y', T2.`Date`) FROM Patient AS T1 INNER JOIN Laboratory AS T2 ON T1.ID = T2.ID WHERE T1.Diagnosis = 'SJS' ORDER BY T2.`Date` DESC LIMIT 1",
+        "error_reason": "Result mismatch (gold_rows=1, pred_rows=1, order_sensitive=True)."
+      },
+      {
+        "question_id": 40,
+        "db_id": "california_schools",
+        "difficulty": "moderate",
+        "error_category": "wrong_result",
+        "failure_mode": "filter_or_predicate_error",
+        "question": "What is the telephone number for the school with the lowest average score in reading in Fresno Unified?",
+        "evidence": "Fresno Unified is a name of district;",
+        "gold_sql": "SELECT T2.Phone FROM satscores AS T1 INNER JOIN schools AS T2 ON T1.cds = T2.CDSCode WHERE T2.District = 'Fresno Unified' AND T1.AvgScrRead IS NOT NULL ORDER BY T1.AvgScrRead ASC LIMIT 1",
+        "pred_sql": "SELECT T1.Phone FROM schools AS T1 INNER JOIN satscores AS T2 ON T1.CDSCode = T2.cds WHERE T1.District = 'Fresno Unified' ORDER BY T2.AvgScrRead ASC LIMIT 1",
+        "error_reason": "Result mismatch (gold_rows=1, pred_rows=1, order_sensitive=True)."
+      }
+    ]
+  }
+}
