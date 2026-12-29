@@ -30,6 +30,12 @@ SYSTEM_PROMPT = (
 )
 
 _SIMPLE_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_JOIN_KW_RE = re.compile(r"\bJOIN\b", re.IGNORECASE)
+_COMPLEX_KW_RE = re.compile(
+    r"\b(?:GROUP\s+BY|HAVING|DISTINCT|UNION|INTERSECT|EXCEPT|CASE\s+WHEN|IIF\s*\()\b",
+    re.IGNORECASE,
+)
+_SUBQUERY_RE = re.compile(r"\(\s*SELECT\b", re.IGNORECASE)
 _SQL_KEYWORDS = frozenset(
     {
         "SELECT",
@@ -230,6 +236,53 @@ def format_chat_example(record: dict[str, Any], schema_text: str) -> dict[str, A
     }
 
 
+def infer_sql_complexity(sql: str) -> str:
+    """Classify a SQL query by structural complexity for targeted training sampling."""
+    joins = len(_JOIN_KW_RE.findall(sql))
+    has_subquery = bool(_SUBQUERY_RE.search(sql))
+    if joins >= 2 or (joins >= 1 and has_subquery):
+        return "multi_join"
+    if joins >= 1 or has_subquery or bool(_COMPLEX_KW_RE.search(sql)):
+        return "join_or_agg"
+    return "simple"
+
+
+def sample_targeted_train_examples(
+    examples: Sequence[dict[str, Any]],
+    target_n: int,
+    seed: int,
+    complex_fraction: float = 0.0,
+) -> list[dict[str, Any]]:
+    """Sample training examples, optionally upweighting multi-join/aggregation queries."""
+    if complex_fraction <= 0.0 or target_n <= 0 or len(examples) <= target_n:
+        return stratified_sample(examples, target_n=target_n, seed=seed)
+
+    clamped_frac = min(1.0, complex_fraction)
+    complex_pool: list[dict[str, Any]] = []
+    simple_pool: list[dict[str, Any]] = []
+    for ex in examples:
+        bucket = infer_sql_complexity(str(ex.get("sql") or ex.get("SQL") or ""))
+        if bucket == "simple":
+            simple_pool.append(ex)
+        else:
+            complex_pool.append(ex)
+
+    want_complex = min(len(complex_pool), round(target_n * clamped_frac))
+    want_simple = min(len(simple_pool), target_n - want_complex)
+    selected = stratified_sample(complex_pool, target_n=want_complex, seed=seed) + (
+        stratified_sample(simple_pool, target_n=want_simple, seed=seed + 1)
+    )
+
+    # Top up from whichever pool still has unused examples so exact target_n is met.
+    if len(selected) < target_n:
+        used_ids = {id(item) for item in selected}
+        remaining = [ex for ex in examples if id(ex) not in used_ids]
+        selected.extend(
+            stratified_sample(remaining, target_n=target_n - len(selected), seed=seed + 2)
+        )
+    return selected
+
+
 def stratified_sample(
     records: Sequence[dict[str, Any]],
     target_n: int,
@@ -363,10 +416,14 @@ def _split_summary(rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
     char_lengths = [sum(len(m["content"]) for m in row["messages"]) for row in rows]
     max_chars = max(char_lengths, default=0)
     mean_chars = round(sum(char_lengths) / len(char_lengths), 1) if char_lengths else 0.0
+    complexity_mix = dict(
+        sorted(Counter(infer_sql_complexity(str(row.get("sql") or "")) for row in rows).items())
+    )
     return {
         "count": len(rows),
         "db_ids": sorted({str(row["db_id"]) for row in rows}),
         "difficulties": dict(sorted(Counter(row["difficulty"] for row in rows).items())),
+        "complexity_mix": complexity_mix,
         "mean_chars": mean_chars,
         "max_chars": max_chars,
         "est_max_tokens": round(max_chars / 3.5),
@@ -396,6 +453,7 @@ def prepare_splits(
     sample_rows: int = 2,
     max_ddl_chars_for_samples: int = 4200,
     max_train_chars: int | None = 7200,
+    complex_fraction: float = 0.0,
 ) -> dict[str, Any]:
     """Build database-disjoint ChatML JSONL splits and write ``manifest.json``."""
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -405,6 +463,7 @@ def prepare_splits(
         "sample_rows": sample_rows,
         "max_ddl_chars_for_samples": max_ddl_chars_for_samples,
         "max_train_chars": max_train_chars,
+        "complex_fraction": complex_fraction,
         "splits": {},
         "dropped_over_budget": {},
         "test_question_ids": [],
@@ -443,7 +502,12 @@ def prepare_splits(
             schema_cache=schema_cache,
         )
         train_fit, dropped_train = _filter_by_char_budget(train_all, max_train_chars)
-        train_examples = stratified_sample(train_fit, target_n=max_train_samples, seed=seed)
+        train_examples = sample_targeted_train_examples(
+            train_fit,
+            target_n=max_train_samples,
+            seed=seed,
+            complex_fraction=complex_fraction,
+        )
 
         val_all = _build_examples(
             val_pool,
@@ -501,6 +565,12 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         type=int,
         default=int(cfg.model.max_seq_length * 3.5),
     )
+    parser.add_argument(
+        "--complex-fraction",
+        type=float,
+        default=0.0,
+        help="Target fraction of multi-join/aggregation examples in train.jsonl (0=uniform).",
+    )
     return parser.parse_args(argv)
 
 
@@ -518,6 +588,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         sample_rows=args.sample_rows,
         max_ddl_chars_for_samples=args.max_ddl_chars_for_samples,
         max_train_chars=args.max_train_chars,
+        complex_fraction=args.complex_fraction,
     )
     print(json.dumps(manifest, indent=2))
 

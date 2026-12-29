@@ -8,8 +8,10 @@ from pathlib import Path
 
 from data.download_bird import BirdDatasetLayout
 from data.prepare_dataset import (
+    infer_sql_complexity,
     introspect_sqlite_schema,
     prepare_splits,
+    sample_targeted_train_examples,
     split_by_db_id,
     stratified_sample,
 )
@@ -151,3 +153,32 @@ def test_prepare_splits_end_to_end_enforces_zero_leakage(tmp_path: Path) -> None
     first_test = json.loads((out_dir / "test.jsonl").read_text(encoding="utf-8").splitlines()[0])
     assert [m["role"] for m in first_test["messages"]] == ["system", "user", "assistant"]
     assert "CREATE TABLE schools" in first_test["messages"][1]["content"]
+
+
+def test_infer_sql_complexity_and_targeted_sampling() -> None:
+    """Targeted v2 sampler upweights multi-join and aggregation/distinct queries."""
+    assert infer_sql_complexity("SELECT id FROM schools WHERE county = 'Alameda'") == "simple"
+    assert infer_sql_complexity("SELECT DISTINCT county FROM schools") == "join_or_agg"
+    assert (
+        infer_sql_complexity(
+            "SELECT s.id FROM schools s JOIN frpm f ON s.id = f.id JOIN sat t ON s.id = t.id"
+        )
+        == "multi_join"
+    )
+
+    pool = [
+        {"question_id": i, "db_id": f"db_{i % 3}", "difficulty": "unknown", "sql": "SELECT 1"}
+        for i in range(40)
+    ] + [
+        {
+            "question_id": 100 + i,
+            "db_id": f"db_{i % 3}",
+            "difficulty": "unknown",
+            "sql": "SELECT DISTINCT a.id FROM a JOIN b ON a.id = b.id",
+        }
+        for i in range(40)
+    ]
+    targeted = sample_targeted_train_examples(pool, target_n=20, seed=42, complex_fraction=0.7)
+    assert len(targeted) == 20
+    complex_count = sum(1 for r in targeted if infer_sql_complexity(r["sql"]) != "simple")
+    assert complex_count == 14

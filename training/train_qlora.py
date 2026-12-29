@@ -342,6 +342,7 @@ def train_qlora(
     max_val_samples: int | None = None,
     skip_val: bool = False,
     use_4bit: bool = True,
+    init_adapter_path: str | None = None,
     resume_from_checkpoint: str | None = None,
     push_to_hub: bool = False,
     hub_repo_id: str | None = None,
@@ -350,7 +351,7 @@ def train_qlora(
     os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
     import torch
     from datasets import Dataset
-    from peft import get_peft_model, prepare_model_for_kbit_training
+    from peft import PeftModel, get_peft_model, prepare_model_for_kbit_training
     from transformers import AutoModelForCausalLM, AutoTokenizer, set_seed
     from trl import SFTTrainer
 
@@ -401,8 +402,11 @@ def train_qlora(
             use_gradient_checkpointing=cfg.training.gradient_checkpointing,
         )
 
-    peft_config = build_peft_config(cfg)
-    model = get_peft_model(model, peft_config)
+    if init_adapter_path:
+        model = PeftModel.from_pretrained(model, init_adapter_path, is_trainable=True)
+    else:
+        peft_config = build_peft_config(cfg)
+        model = get_peft_model(model, peft_config)
     if not cfg.training.bf16:
         # Qwen2.5 defaults to bfloat16; cast non-4bit params/buffers away from bf16 on T4.
         for param in model.parameters():
@@ -460,6 +464,8 @@ def train_qlora(
         "log_history": list(trainer.state.log_history),
     }
 
+    if init_adapter_path:
+        metrics_payload["init_adapter_path"] = init_adapter_path
     if push_to_hub:
         repo_id = hub_repo_id or os.environ.get("HF_ADAPTER_REPO")
         if not repo_id:
@@ -484,10 +490,16 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--max-train-samples", type=int, default=None)
     parser.add_argument("--max-val-samples", type=int, default=None)
     parser.add_argument("--epochs", type=int, default=None)
+    parser.add_argument("--learning-rate", type=float, default=None)
     parser.add_argument("--save-steps", type=int, default=None)
     parser.add_argument("--eval-steps", type=int, default=None)
     parser.add_argument("--skip-val", action="store_true")
     parser.add_argument("--no-4bit", action="store_true", help="Disable 4-bit NF4 quantization.")
+    parser.add_argument(
+        "--init-adapter-path",
+        default=None,
+        help="Optional existing LoRA adapter (local or HF repo) to warm-start v2 training.",
+    )
     parser.add_argument("--resume-from-checkpoint", default=None)
     parser.add_argument("--push-to-hub", action="store_true")
     parser.add_argument("--hub-repo-id", default=None)
@@ -507,6 +519,8 @@ def apply_cli_overrides(
     training_updates: dict[str, Any] = {}
     if getattr(args, "epochs", None) is not None:
         training_updates["num_train_epochs"] = args.epochs
+    if getattr(args, "learning_rate", None) is not None:
+        training_updates["learning_rate"] = args.learning_rate
     if getattr(args, "save_steps", None) is not None:
         training_updates["save_steps"] = args.save_steps
     if getattr(args, "eval_steps", None) is not None:
@@ -539,6 +553,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         max_val_samples=args.max_val_samples,
         skip_val=args.skip_val,
         use_4bit=not args.no_4bit,
+        init_adapter_path=args.init_adapter_path,
         resume_from_checkpoint=args.resume_from_checkpoint,
         push_to_hub=args.push_to_hub,
         hub_repo_id=args.hub_repo_id,

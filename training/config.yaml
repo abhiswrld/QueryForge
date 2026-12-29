@@ -2,7 +2,7 @@
 
 model:
   base_model_id: "Qwen/Qwen2.5-Coder-3B-Instruct"
-  max_seq_length: 2048
+  max_seq_length: 2560
   attn_implementation: "sdpa"
 
 quantization:
@@ -47,7 +47,7 @@ training:
   weight_decay: 0.01
   max_grad_norm: 0.3
   logging_steps: 10
-  eval_steps: 50
+  eval_steps: 100
   save_steps: 50
   gradient_checkpointing: true
   optim: "paged_adamw_8bit"

@@ -9,11 +9,13 @@ import pytest
 import yaml
 
 from training.train_qlora import (
+    apply_cli_overrides,
     build_dry_run_summary,
     count_trainable_parameters,
     load_config,
     load_sft_records,
     main,
+    parse_args,
     to_prompt_completion_example,
 )
 
@@ -116,6 +118,18 @@ def test_dry_run_summary_and_cli_work_without_gpu(
     main(["--config", str(cfg_path), "--dry-run", "--max-train-samples", "16", "--epochs", "1"])
     printed_one = json.loads(capsys.readouterr().out)
     assert printed_one["estimated_optimizer_steps"] == 1
+
+    parsed = parse_args(
+        [
+            "--learning-rate",
+            "1e-4",
+            "--init-adapter-path",
+            "abhinavkhanna/queryforge-qwen2.5-coder-3b-qlora",
+        ]
+    )
+    overridden = apply_cli_overrides(cfg, parsed)
+    assert overridden.training.learning_rate == 1e-4
+    assert parsed.init_adapter_path == "abhinavkhanna/queryforge-qwen2.5-coder-3b-qlora"
 
 
 def test_count_trainable_parameters_counts_grad_weights() -> None:
