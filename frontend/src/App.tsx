@@ -73,7 +73,10 @@ export default function App() {
 
           {health && (
             <div className="pb-3 font-mono text-xs text-zinc-500">
-              {health.sqlite_databases} sqlite dbs · mode:{health.inference_mode}
+              {health.sqlite_databases} sqlite dbs ·{" "}
+              {health.status === "static_demo"
+                ? "static snapshot"
+                : `mode:${health.inference_mode}`}
             </div>
           )}
         </div>

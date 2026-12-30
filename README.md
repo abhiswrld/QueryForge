@@ -84,6 +84,11 @@ uv run uvicorn backend.main:app --reload --port 8000
 cd frontend && npm install && npm run dev
 ```
 
+### Deployment (Vercel + Optional Render Backend)
+
+- **Vercel (standalone static demo):** Deploy with Root Directory `frontend`. Pre-generated benchmark metrics, schema DDLs, and all 300 replay SQLite execution previews are bundled in `frontend/public/demo/`, so the site works without a backend server.
+- **Optional live backend (`render.yaml` / `Dockerfile`):** Deploy the root repo to Render/Railway (set `GEMINI_API_KEY` for live frontier queries) and point Vercel's `VITE_API_BASE` env var at your backend URL.
+
 ## QLoRA Fine-Tuning (Colab T4)
 
 ```bash

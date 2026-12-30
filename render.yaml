@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: queryforge-api
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: QUERYFORGE_INFERENCE_MODE
+        value: auto
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: HF_TOKEN
+        sync: false

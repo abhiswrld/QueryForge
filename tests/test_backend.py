@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from pathlib import Path
 
 from fastapi.testclient import TestClient
 
+from backend.export_static import export_static_demo, normalize_question
 from backend.inference import DEFAULT_MODEL_SPECS, InferenceService, ModelSpec
 from backend.main import create_app
 from eval.analyze_errors import analyze_report
@@ -190,3 +192,26 @@ def test_generate_endpoint_replay_and_live_execution(tmp_path: Path) -> None:
     # 3. Unknown database returns 404.
     missing = client.post("/generate", json={"db_id": "nope", "question": "SELECT 1"})
     assert missing.status_code == 404
+
+
+def test_export_static_demo_writes_snapshots(tmp_path: Path) -> None:
+    """export_static_demo writes eval-summary, schemas, and per-DB replay JSONs."""
+    results_dir, dbs_dir = _seed_backend_fixtures(tmp_path)
+    specs = _make_specs()
+    service = InferenceService(results_dir=results_dir, specs=specs, default_mode="replay")
+    out_dir = tmp_path / "public_demo"
+
+    counts = export_static_demo(
+        out_dir,
+        results_dir=results_dir,
+        databases_dir=dbs_dir,
+        inference_service=service,
+    )
+    assert counts == {"models": 2, "schemas": 1, "questions": 1}
+    assert (out_dir / "eval-summary.json").exists()
+    assert (out_dir / "schemas.json").exists()
+
+    shop_replay = json.loads((out_dir / "replay" / "shop.json").read_text(encoding="utf-8"))
+    key = normalize_question("Count total orders.")
+    assert key in shop_replay
+    assert shop_replay[key]["gold_execution"]["rows"] == [[3]]
