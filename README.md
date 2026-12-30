@@ -43,8 +43,6 @@ QueryForge/
 
 ## Benchmark Results
 
-> *Results will be populated as Phase 2–4 evaluations complete on the locked 300-query BIRD-SQL test set.*
-
 | Model | Execution Accuracy (EX) | Valid SQL Rate | p95 Latency | Est. Cost / 1K Queries |
 | :--- | :---: | :---: | :---: | :---: |
 | `Qwen2.5-Coder-3B-Instruct` (Untuned Base) | 39.00% | 71.33% | 7,806 ms *(MPS)* | $0.00 *(local)* |
